@@ -9,6 +9,14 @@ npm run dev -- --host 127.0.0.1 --port 5187 --strictPort
 
 Buka http://127.0.0.1:5187. Jika konfigurasi Firebase belum lengkap, aplikasi berjalan dalam mode lokal dan menyimpan data di browser. Nilai akhir otomatis diperbarui setelah nilai disimpan dengan berpindah dari kolom input.
 
+## Deploy ke GitHub Pages
+
+1. Di repo GitHub, pilih **Settings → Pages → Build and deployment → Source → GitHub Actions**.
+2. Di **Settings → Secrets and variables → Actions**, tambahkan `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, dan `VITE_FIREBASE_APP_ID` masing-masing sebagai Repository Secret atau Repository Variable. Masukkan konfigurasi Firebase Web SDK.
+3. Push workflow `.github/workflows/deploy-pages.yml` ke `main`. Buka **Actions → Deploy Ruang Grading** untuk melihat status dan tautan aplikasi.
+
+GitHub Pages menerbitkan frontend. Firebase Authentication dan Firestore memakai proyek yang ditentukan saat build. Kredensial administrator Firebase, `FIREBASE_RESET_ADC`, dan berkas `.env.local` tetap dikelola di komputer lokal. Pada paket Firebase Spark, reset password dijalankan dari aplikasi lokal.
+
 ## Setup Firebase
 1. Di Firebase Console, buka proyek lalu gunakan **Project settings → Your apps** untuk mendaftarkan aplikasi Web.
 2. Salin `.env.example` menjadi `.env.local` dan isi empat nilai dari **SDK setup and configuration → Config**.
