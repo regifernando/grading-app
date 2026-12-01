@@ -1,0 +1,248 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function passwordAccount() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+
+    function teacher() {
+      return passwordAccount() && request.auth.token.email.matches('^[a-f0-9]{64}@teacher[.]ruanggrading[.]invalid$');
+    }
+
+    function student() {
+      return passwordAccount() && request.auth.token.email.matches('^[a-f0-9]{64}@student[.]ruanggrading[.]invalid$');
+    }
+
+    function canManage(owner) {
+      return request.auth != null && request.auth.uid == owner &&
+        (teacher() || request.auth.token.firebase.sign_in_provider == 'google.com');
+    }
+
+    function coursePath(courseId) {
+      return /databases/$(database)/documents/courses/$(courseId);
+    }
+
+    function courseOpen(courseId) {
+      let course = get(coursePath(courseId)).data;
+      return !course.get('archived', false) && !course.get('deleting', false);
+    }
+
+    function canPurgeCourse(courseId) {
+      let course = get(coursePath(courseId)).data;
+      return canManage(course.ownerId) && course.get('deleting', false);
+    }
+
+    function studentPath(courseId, studentId) {
+      return /databases/$(database)/documents/courses/$(courseId)/students/$(studentId);
+    }
+
+    function profilePath(uid) {
+      return /databases/$(database)/documents/studentProfiles/$(uid);
+    }
+
+    function loginOptionPath(nim, key) {
+      return /databases/$(database)/documents/studentLoginOptions/$(nim)/teachers/$(key);
+    }
+
+    function setupPath(nim, key) {
+      return /databases/$(database)/documents/studentSetup/$(nim)/teachers/$(key);
+    }
+
+    function ownsSetup(key) {
+      return teacher() && key == request.auth.token.email.split('@')[0];
+    }
+
+    function linkedAccount(nim, uid) {
+      let key = request.auth.token.email.split('@')[0];
+      let login = loginOptionPath(nim, key);
+      let pending = setupPath(nim, key);
+      return (existsAfter(login) && getAfter(login).data.uid == uid) ||
+        (existsAfter(pending) && getAfter(pending).data.uid == uid);
+    }
+
+    function studentReady() {
+      return student() && readyProfile(get(profilePath(request.auth.uid)).data);
+    }
+
+    function readyProfile(profile) {
+      return !profile.get('firstLogin', false) &&
+        request.auth.token.auth_time >= profile.get('passwordResetAt', 0);
+    }
+
+    function membershipPath(uid, courseId) {
+      return /databases/$(database)/documents/studentProfiles/$(uid)/classes/$(courseId);
+    }
+
+    function connectionPath(uid, sourceUid) {
+      return /databases/$(database)/documents/studentConnections/$(uid)/sources/$(sourceUid);
+    }
+
+    function linkedClassPath(uid, courseId) {
+      return /databases/$(database)/documents/studentProfiles/$(uid)/linkedClasses/$(courseId);
+    }
+
+    function validLinkedClass(uid, courseId, entry) {
+      return exists(connectionPath(uid, entry.sourceUid)) &&
+        get(membershipPath(entry.sourceUid, courseId)).data.studentId == entry.studentId;
+    }
+
+    function enrolled(courseId, studentId) {
+      let own = membershipPath(request.auth.uid, courseId);
+      let linked = linkedClassPath(request.auth.uid, courseId);
+      return (exists(own) && (studentId == null || get(own).data.studentId == studentId)) ||
+        (exists(linked) && (studentId == null || get(linked).data.studentId == studentId) &&
+          validLinkedClass(request.auth.uid, courseId, get(linked).data));
+    }
+
+    function teacherCourse(courseId) {
+      return teacher() && canManage(get(coursePath(courseId)).data.ownerId) && courseOpen(courseId);
+    }
+
+    function validLegacyEnrollment(uid, courseId, entry) {
+      let profile = get(profilePath(uid)).data;
+      return entry.keys().hasOnly(['studentId', 'joinedAt', 'sourceCourseId']) &&
+        entry.sourceCourseId != courseId && teacherCourse(entry.sourceCourseId) &&
+        exists(membershipPath(uid, entry.sourceCourseId)) &&
+        get(/databases/$(database)/documents/studentLogins/$(profile.nim)).data.uid == uid &&
+        !profile.get('firstLogin', false) &&
+        getAfter(studentPath(courseId, entry.studentId)).data.nim == profile.nim &&
+        getAfter(studentPath(courseId, entry.studentId)).data.accountUid == uid;
+    }
+
+    match /studentInvites/{code} {
+      allow list: if canManage(get(coursePath(resource.data.courseId)).data.ownerId);
+      allow delete: if canPurgeCourse(resource.data.courseId);
+    }
+
+    match /studentLogins/{nim} {
+      allow get: if true;
+    }
+
+    match /studentConnections/{uid}/sources/{sourceUid} {
+      allow read: if studentReady() && request.auth.uid == uid;
+      allow create, update: if studentReady() && request.auth.uid == sourceUid && uid != sourceUid &&
+        !get(profilePath(uid)).data.get('firstLogin', false) &&
+        get(profilePath(uid)).data.nim == get(profilePath(sourceUid)).data.nim &&
+        request.resource.data.keys().hasOnly(['joinedAt']) && request.resource.data.joinedAt == request.time;
+    }
+
+    match /studentLoginOptions/{nim}/teachers/{key} {
+      allow get, list: if true;
+      allow create: if ownsSetup(key) &&
+        request.resource.data.keys().hasOnly(['email', 'uid']) &&
+        getAfter(setupPath(nim, key)).data.uid == request.resource.data.uid &&
+        getAfter(setupPath(nim, key)).data.email == request.resource.data.email;
+      allow create: if student() &&
+        request.resource.data.keys().hasOnly(['email', 'uid']) &&
+        request.resource.data.email == request.auth.token.email &&
+        request.resource.data.uid == request.auth.uid &&
+        get(setupPath(nim, key)).data.uid == request.auth.uid &&
+        get(setupPath(nim, key)).data.email == request.auth.token.email &&
+        get(profilePath(request.auth.uid)).data.firstLogin == true &&
+        getAfter(profilePath(request.auth.uid)).data.firstLogin == false &&
+        !existsAfter(setupPath(nim, key));
+    }
+
+    match /studentSetup/{nim}/teachers/{key} {
+      allow get: if ownsSetup(key) || (student() && resource.data.uid == request.auth.uid);
+      allow create: if ownsSetup(key) &&
+        nim.matches('^[A-Z0-9][A-Z0-9.-]{0,63}$') &&
+        request.resource.data.keys().hasOnly(['email', 'uid']) &&
+        request.resource.data.email.matches('^[a-f0-9]{64}@student[.]ruanggrading[.]invalid$') &&
+        !exists(loginOptionPath(nim, key)) &&
+        getAfter(profilePath(request.resource.data.uid)).data.nim == nim &&
+        getAfter(profilePath(request.resource.data.uid)).data.teacherUid == request.auth.uid &&
+        getAfter(profilePath(request.resource.data.uid)).data.teacherKey == key &&
+        getAfter(profilePath(request.resource.data.uid)).data.firstLogin == true;
+      allow update: if ownsSetup(key) &&
+        request.resource.data.keys().hasOnly(['email', 'uid']) &&
+        request.resource.data.email == resource.data.email &&
+        request.resource.data.uid == resource.data.uid;
+      allow delete: if student() && resource.data.uid == request.auth.uid &&
+        getAfter(loginOptionPath(nim, key)).data.uid == request.auth.uid;
+    }
+
+    match /studentProfiles/{uid} {
+      allow get: if student() && request.auth.uid == uid;
+      allow create: if teacherCourse(request.resource.data.courseId) &&
+        request.resource.data.keys().hasOnly(['nim', 'teacherUid', 'teacherKey', 'courseId', 'studentId', 'firstLogin']) &&
+        request.resource.data.teacherUid == request.auth.uid &&
+        request.resource.data.teacherKey == request.auth.token.email.split('@')[0] &&
+        request.resource.data.firstLogin == true &&
+        getAfter(setupPath(request.resource.data.nim, request.resource.data.teacherKey)).data.uid == uid &&
+        getAfter(studentPath(request.resource.data.courseId, request.resource.data.studentId)).data.nim == request.resource.data.nim &&
+        getAfter(membershipPath(uid, request.resource.data.courseId)).data.studentId == request.resource.data.studentId;
+      allow update: if student() && request.auth.uid == uid && resource.data.firstLogin == true &&
+        resource.data.get('passwordResetUntil', request.time) <= request.time &&
+        request.auth.token.auth_time >= resource.data.get('passwordResetAt', 0) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['firstLogin']) &&
+        request.resource.data.firstLogin == false &&
+        getAfter(loginOptionPath(resource.data.nim, resource.data.teacherKey)).data.uid == uid &&
+        !existsAfter(setupPath(resource.data.nim, resource.data.teacherKey));
+
+      match /classes/{courseId} {
+        allow read: if studentReady() && (request.auth.uid == uid ||
+          exists(connectionPath(request.auth.uid, uid)));
+        allow get: if teacherCourse(courseId);
+        allow delete: if canPurgeCourse(courseId) ||
+          (teacherCourse(courseId) && get(studentPath(courseId, resource.data.studentId)).data.accountUid == uid &&
+            !existsAfter(studentPath(courseId, resource.data.studentId)));
+        allow create: if teacherCourse(courseId) &&
+          request.resource.data.keys().hasOnly(['studentId', 'joinedAt']) &&
+          request.resource.data.joinedAt == request.time &&
+          getAfter(profilePath(uid)).data.teacherUid == request.auth.uid &&
+          linkedAccount(getAfter(profilePath(uid)).data.nim, uid) &&
+          getAfter(studentPath(courseId, request.resource.data.studentId)).data.nim == getAfter(profilePath(uid)).data.nim &&
+          getAfter(studentPath(courseId, request.resource.data.studentId)).data.accountUid == uid;
+        allow create: if teacherCourse(courseId) && request.resource.data.joinedAt == request.time &&
+          validLegacyEnrollment(uid, courseId, request.resource.data);
+      }
+
+      match /linkedClasses/{courseId} {
+        allow create, update: if studentReady() && request.auth.uid == uid &&
+          request.resource.data.keys().hasOnly(['sourceUid', 'studentId']) &&
+          validLinkedClass(uid, courseId, request.resource.data);
+      }
+    }
+
+    match /courses/{courseId} {
+      allow create: if teacher() && request.resource.data.ownerId == request.auth.uid &&
+        courseId.matches('^[^~]+~[A-Za-z0-9]{20}$') && courseId.split('~')[0] == request.auth.uid &&
+        !request.resource.data.get('deleting', false);
+      allow read: if canManage(resource.data.ownerId);
+      allow get: if studentReady() && !resource.data.get('archived', false) &&
+        !resource.data.get('deleting', false) &&
+        enrolled(courseId, null);
+      allow update: if canManage(resource.data.ownerId) &&
+        !resource.data.get('deleting', false) &&
+        (!resource.data.get('hasGroupPlans', false) || request.resource.data.get('hasGroupPlans', false) == true) &&
+        request.resource.data.ownerId == resource.data.ownerId;
+      allow delete: if canManage(resource.data.ownerId) && resource.data.get('deleting', false);
+
+      match /groupPlans/{planId} {
+        function validPlan() {
+          let plan = request.resource.data;
+          return plan.keys().hasOnly(['title', 'groups', 'revision', 'gradeItemId']) &&
+            plan.title is string && plan.title.size() > 0 && plan.title.size() <= 100 &&
+            plan.groups is list && plan.groups.size() > 0 &&
+            plan.get('gradeItemId', '') is string &&
+            plan.revision is int;
+        }
+        allow read: if canManage(get(coursePath(courseId)).data.ownerId);
+        allow create: if teacherCourse(courseId) && validPlan() && request.resource.data.revision == 1 &&
+          getAfter(coursePath(courseId)).data.get('hasGroupPlans', false);
+        allow update: if teacherCourse(courseId) && validPlan() && request.resource.data.revision == resource.data.revision + 1;
+        allow delete: if canPurgeCourse(courseId);
+      }
+
+      match /students/{studentId} {
+        allow read, delete: if canManage(get(coursePath(courseId)).data.ownerId);
+        allow create, update: if canManage(get(coursePath(courseId)).data.ownerId) &&
+          !get(coursePath(courseId)).data.get('deleting', false);
+        allow get: if studentReady() && courseOpen(courseId) &&
+          enrolled(courseId, studentId) &&
+          get(profilePath(request.auth.uid)).data.nim == resource.data.nim;
+      }
+    }
+  }
+}
