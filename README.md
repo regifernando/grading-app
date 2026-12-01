@@ -38,8 +38,9 @@ GitHub Pages menerbitkan frontend. Firebase Authentication dan Firestore memakai
 - Untuk reset dari aplikasi yang di-host online, Cloud Functions memerlukan paket Blaze. Administrator proyek dapat menjalankan `firebase deploy --only firestore:rules,functions:resetStudentPasswords --project grading-app-2114e`. Layanan reset memerlukan izin baca dan tulis Firestore dan pengelolaan pengguna Firebase Authentication. Jalankan emulator Auth, Firestore, dan Functions bila memakai `VITE_FIREBASE_EMULATORS=true` untuk pengujian lokal.
 
 ## Rumus
-Skor kategori = rata-rata (nilai/maks x 100) semua komponennya (kosong = 0)
-Nilai akhir = Σ(skor kategori x bobot) / Σ bobot + bonus (maks 100)
+Poin kategori = rata-rata (nilai ÷ maks) semua komponen × bobot kategori. Komponen kosong dihitung sebagai 0. Kategori berbobot 40% dengan empat komponen setara akan menampilkan `30/40` jika tiga komponen bernilai penuh dan satu kosong.
+
+Nilai akhir = (jumlah poin kategori ÷ total bobot) × 100 + bonus (maksimal 100). Kehadiran tetap ditampilkan dari 10, dan kontribusinya terhadap nilai akhir mengikuti bobot kategori.
 Batas huruf (A, A-, B+, ...) ada di `src/calc.ts`.
 
 Komponen **Rumus absen** menghitung nilai kehadiran dari 10 dengan `ROUNDUP(MAX(0, 10 - jumlah_absen * (10 / 7)), 0)`. Kolom kosong dihitung sebagai 0 absen. Tujuh absen menghasilkan 0/10. Lebih dari tujuh absen menetapkan status akhir **WF** tanpa nilai akhir numerik. Rumus aktif pada komponen Kehadiran di kelas baru. Untuk kelas lama, pilih **Rumus absen** pada komponen Kehadiran di tab **Kategori & bobot** lalu simpan.

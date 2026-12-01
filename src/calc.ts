@@ -24,6 +24,8 @@ export const attendanceLabel = (absences: number | null | undefined) =>
 export const attendanceOnly = (category: Category) => category.items.length === 1 &&
   category.items[0].calculation === "attendance";
 
+export const categoryMaximum = (category: Category) => attendanceOnly(category) ? ATTENDANCE_MAX : category.weight || 0;
+
 function categoryHasWithdrawal(category: Category, student: Pick<Student, "absences">) {
   return category.items.some((item) => item.calculation === "attendance" &&
     isAttendanceWithdrawal(student.absences?.[item.id]));
@@ -44,12 +46,12 @@ export function categoryScore(cat: Category, student: Pick<Student, "scores" | "
 export function categoryGrade(category: Category, student: Pick<Student, "scores" | "absences">) {
   if (categoryHasWithdrawal(category, student)) return ATTENDANCE_WITHDRAWAL;
   if (attendanceOnly(category)) return attendanceScore(student.absences?.[category.items[0].id]);
-  return categoryScore(category, student).toFixed(1);
+  return Number((categoryScore(category, student) * categoryMaximum(category) / 100).toFixed(2));
 }
 
 export function categoryLabel(category: Category, student: Pick<Student, "scores" | "absences">) {
   const grade = categoryGrade(category, student);
-  return typeof grade === "number" ? `${grade}/${ATTENDANCE_MAX}` : grade;
+  return typeof grade === "number" ? `${grade}/${categoryMaximum(category)}` : grade;
 }
 
 export const totalWeight = (cats: Category[]) => cats.reduce((a, c) => a + (c.weight || 0), 0);

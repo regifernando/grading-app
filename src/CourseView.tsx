@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
+import { assessmentLabel, readAssessmentMark } from "./assessment";
 import { accountPreparationMessage, addStudent, deleteStudent, saveCategories, saveGrade, watchStudents,
   type AccountPreparation } from "./gradebook";
 import type { Category, Course, Item, Student } from "./types";
-import { ATTENDANCE_LIMIT, ATTENDANCE_MAX, attendanceLabel, attendanceOnly, categoryGrade, categoryLabel, finalGrade, totalWeight, uid } from "./calc";
+import { ATTENDANCE_LIMIT, ATTENDANCE_MAX, attendanceLabel, attendanceOnly, categoryGrade, categoryLabel, categoryMaximum, finalGrade, totalWeight, uid } from "./calc";
 import { firebase } from "./firebase";
 import StudentAccountDialog from "./StudentAccountDialog";
 import GroupsView from "./GroupsView";
+import AssessmentMarkDialog from "./AssessmentMarkDialog";
 import { validNim } from "./roster";
 
 type CourseViewProps = {
@@ -123,9 +125,12 @@ function Gradebook({ course, onImport, syncStudentAccounts, syncingAccounts }: C
   const [addingStudent, setAddingStudent] = useState(false);
   const [accountStatus, setAccountStatus] = useState("");
   const [selectedStudentId, setSelectedStudentId] = useState<string>();
+  const [markedStudentId, setMarkedStudentId] = useState<string>();
   const [draft, setDraft] = useState<{ studentId: string; itemId: string; value: number | null }>();
   const cats = course.categories;
   const hasAttendance = cats.some((category) => category.items.some((item) => item.calculation === "attendance"));
+  const hasManualItems = cats.some((category) => category.items.some((item) => item.calculation !== "attendance"));
+  const markedStudent = students.find((student) => student.id === markedStudentId);
   const eligible = useMemo(() => students.filter((student) => validNim(student.nim)), [students]);
   useEffect(() => watchStudents(course.id, setStudents, () => setError("Daftar mahasiswa gagal dimuat.")), [course.id]);
 
@@ -157,7 +162,7 @@ function Gradebook({ course, onImport, syncStudentAccounts, syncingAccounts }: C
   };
 
   const exportCsv = () => {
-    const categoryHeaders = cats.map((c) => `${c.name} (${c.weight}%)${attendanceOnly(c) ? ` / ${ATTENDANCE_MAX}` : ""}`);
+    const categoryHeaders = cats.map((c) => `${c.name} (${c.weight}%) / ${categoryMaximum(c)}`);
     const head = ["Nama", "NIM", ...categoryHeaders, "Bonus", "Nilai akhir", "Huruf / status"];
     const rows = students.map((s) => {
       const { score, letter } = finalGrade(cats, s);
@@ -202,7 +207,7 @@ function Gradebook({ course, onImport, syncStudentAccounts, syncingAccounts }: C
             <tr>
               {cats.flatMap((c) => [
                 ...c.items.map((i) => <th key={i.id}>{i.name}<small>{i.calculation === "attendance" ? "Jumlah absen" : `/${i.max}`}</small></th>),
-                <th key={c.id + "t"} className="sub">Skor</th>,
+                <th key={c.id + "t"} className="sub">Skor <small>/ {categoryMaximum(c)}</small></th>,
               ])}
             </tr>
           </thead>
@@ -219,13 +224,17 @@ function Gradebook({ course, onImport, syncStudentAccounts, syncingAccounts }: C
                     <button type="button" className="student-row-name"
                       aria-current={selectedStudentId === s.id ? "true" : undefined}>{s.name}</button>
                     <small>{s.nim}</small>
+                    {hasManualItems && <button type="button" className="ghost exam-note-link"
+                      aria-label={`Penanda nilai untuk ${s.name}`}
+                      onClick={() => setMarkedStudentId(s.id)}>Penanda nilai</button>}
                   </td>
                   {cats.flatMap((c) => [
                     ...c.items.map((i) => {
                       const attendance = i.calculation === "attendance";
+                      const mark = attendance ? undefined : readAssessmentMark(s.examNotes?.[i.id]);
                       const value = attendance ? s.absences?.[i.id] : s.scores[i.id];
                       return (
-                        <td key={i.id}>
+                        <td key={i.id} className={mark ? "exam-flagged-cell" : undefined} data-assessment={mark?.status}>
                           <input type="number" min={0} max={attendance ? undefined : i.max}
                             step={attendance ? 1 : "any"} key={String(value)}
                             aria-label={`${attendance ? "Jumlah absen" : i.name} – ${s.name}`} defaultValue={value ?? ""}
@@ -240,6 +249,7 @@ function Gradebook({ course, onImport, syncStudentAccounts, syncingAccounts }: C
                               setScore(s, i, e.currentTarget);
                             }} />
                           {attendance && !attendanceOnly(c) && <small>{attendanceLabel(displayed.absences?.[i.id])}</small>}
+                          {mark && <span className="exam-flag">{assessmentLabel(mark)}</span>}
                         </td>
                       );
                     }),
@@ -270,6 +280,8 @@ function Gradebook({ course, onImport, syncStudentAccounts, syncingAccounts }: C
       </div>
       {accountsOpen && <StudentAccountDialog courseId={course.id} students={eligible} syncStudentAccounts={syncStudentAccounts}
         syncingAccounts={syncingAccounts} close={() => setAccountsOpen(false)} />}
+      {markedStudent && <AssessmentMarkDialog key={markedStudent.id} course={course} student={markedStudent}
+        close={() => setMarkedStudentId(undefined)} />}
     </section>
   );
 }

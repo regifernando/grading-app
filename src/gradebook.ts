@@ -1,6 +1,6 @@
 import { FirebaseError } from "firebase/app";
 import {
-  addDoc, collection, deleteDoc, doc, FieldPath, getDocFromServer, getDocsFromServer, limit, onSnapshot, orderBy, query, runTransaction,
+  addDoc, collection, deleteDoc, deleteField, doc, FieldPath, getDocFromServer, getDocsFromServer, limit, onSnapshot, orderBy, query, runTransaction,
   serverTimestamp, setDoc, updateDoc, where, writeBatch, type DocumentReference,
 } from "firebase/firestore";
 import { uid } from "./calc";
@@ -8,7 +8,7 @@ import { AccountError, provisionStudent, StudentSetupPermissionError } from "./a
 import { firebase } from "./firebase";
 import { GroupGradeError, groupGradeEntries } from "./groups";
 import { normalizeNim, validNim } from "./roster";
-import type { Category, Course, GroupPlan, Student, StudentIdentity } from "./types";
+import type { AssessmentMark, Category, Course, GroupPlan, Student, StudentIdentity } from "./types";
 
 const storageKey = "gradebook.local.v1";
 const storageEvent = "gradebook:updated";
@@ -480,5 +480,21 @@ export async function saveGrade(courseId: string, studentId: string, grade: Stud
     if (!student) return;
     if ("itemId" in grade) (student[grade.field] ??= {})[grade.itemId] = grade.value;
     else student.bonus = grade.bonus;
+  });
+}
+
+export async function saveAssessmentMark(courseId: string, studentId: string, itemId: string, note: AssessmentMark | null) {
+  if (firebase) {
+    return updateDoc(doc(firebase.db, "courses", courseId, "students", studentId),
+      new FieldPath("examNotes", itemId), note === null ? deleteField() : note);
+  }
+  updateLocal((data) => {
+    const student = data.students[courseId]?.find((entry) => entry.id === studentId);
+    if (!student) throw new Error("Mahasiswa sudah tidak ada di kelas.");
+    if (note === null) {
+      if (student.examNotes) delete student.examNotes[itemId];
+    } else {
+      (student.examNotes ??= {})[itemId] = note;
+    }
   });
 }

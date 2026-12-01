@@ -332,10 +332,32 @@ th.sub, td.sub { background: #f5f7fb; font-weight: 700; }
 thead .stick { background: #eff3fa; }
 .grade-table td { font-size: .86rem; }
 .grade-table .stick { font-weight: 700; }
-.grade-table tbody tr:not(.selected-student):hover td:not(.final):not(.sub) { background: #f8faff; }
+.grade-table tbody tr:not(.selected-student):hover td:not(.final):not(.sub):not(.exam-flagged-cell) { background: #f8faff; }
 .grade-table .selected-student > td { background: #e4eeff; }
 .grade-table .selected-student > .sub, .grade-table .selected-student > .final { background: #d9e7ff; }
 .grade-table .selected-student > .grade-wf { background: #f9dfe6; }
+.grade-table tbody tr > .exam-flagged-cell { background: var(--mark-tint, #f3f4f6); }
+.grade-table .selected-student > .exam-flagged-cell { background: var(--mark-fill, #e7eaf0); }
+.grade-table .exam-note-link { display: block; min-height: 24px; margin-top: 3px; padding: 1px 3px; color: var(--brand); font-size: .74rem; }
+.exam-flag {
+  display: block;
+  width: fit-content;
+  margin: 4px auto 0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  max-width: 130px;
+  color: var(--mark-ink, #38465d);
+  background: var(--mark-fill, #e7eaf0);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: .72rem;
+  font-weight: 700;
+}
+[data-assessment="perfect"] { --mark-ink: #145239; --mark-tint: #edf8f1; --mark-fill: #d4efde; }
+[data-assessment="good"] { --mark-ink: #214c8c; --mark-tint: #eef4ff; --mark-fill: #dce9ff; }
+[data-assessment="improve"] { --mark-ink: #754317; --mark-tint: #fff6eb; --mark-fill: #ffe8ca; }
+[data-assessment="late"] { --mark-ink: #5c387b; --mark-tint: #f7f1fc; --mark-fill: #ebddf7; }
+[data-assessment="cheating"] { --mark-ink: #872640; --mark-tint: #fff0f2; --mark-fill: #fbdce4; }
 .grade-table .selected-student > .stick { box-shadow: inset 3px 0 var(--brand); }
 .student-row-name {
   min-height: 0;
@@ -369,6 +391,9 @@ td input { width: 62px; min-height: 35px; padding: 3px; text-align: center; }
 .import-dialog .grade-heading { margin: 0; }
 .import-dialog footer { justify-content: flex-end; margin-top: 6px; }
 .import-dialog summary { cursor: pointer; padding-block: 6px; }
+.exam-note-dialog { max-width: 500px; }
+.exam-note-dialog label { display: grid; gap: 5px; font-weight: 700; font-size: .88rem; }
+.exam-note-dialog textarea { width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 9px; resize: vertical; }
 .roster-table { max-height: 260px; }
 .roster-table th { position: sticky; top: 0; }
 .roster-table th:first-child, .roster-table td:first-child { text-align: left; }
@@ -440,6 +465,10 @@ td input { width: 62px; min-height: 35px; padding: 3px; text-align: center; }
 .student-detail dd { display: grid; justify-items: end; gap: 3px; }
 .student-score-pending { color: #74491d; background: #fff0d0; border-radius: 5px; padding: 1px 6px; font-size: .76rem; }
 .student-score-pending + span { color: var(--muted); font-size: .76rem; }
+.exam-course-flag { margin: 5px 0 0; }
+.student-detail .exam-score-note { padding: 8px; border-radius: 7px; border-top-color: var(--mark-fill, #e7eaf0); background: var(--mark-tint, #f3f4f6); }
+.exam-score-note .exam-flag { margin: 0; }
+.exam-detail-text { display: block; color: var(--mark-ink, var(--muted)); margin-top: 4px; white-space: pre-wrap; font-size: .8rem; }
 
 .group-plan-library { display: grid; gap: 8px; margin-bottom: 18px; }
 .group-plan-library h3 { font-size: .9rem; }

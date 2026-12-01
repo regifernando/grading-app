@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { signOut, type User } from "firebase/auth";
 import { collection, doc, onSnapshot, setDoc } from "firebase/firestore";
+import { assessmentLabel, readAssessmentMark } from "./assessment";
 import { AccountError, changeStudentPassword, connectStudentClasses, MIN_PASSWORD_LENGTH, type Enrollment } from "./accounts";
 import { PasswordField } from "./AuthForm";
 import { attendanceLabel, categoryLabel, finalGrade } from "./calc";
@@ -197,11 +198,15 @@ function StudentClass({ db, enrollment }: { db: NonNullable<typeof firebase>["db
   if (unavailable) return <p className="muted">Salah satu kelas sudah tidak tersedia.</p>;
   if (!course || !student) return <p className="muted">Memuat nilai…</p>;
   const { score, letter } = finalGrade(course.categories, student);
+  const hasMark = course.categories.some((category) => category.items.some((item) =>
+    item.calculation !== "attendance" && readAssessmentMark(student.examNotes?.[item.id])));
   return (
     <details className="grade-panel student-class" data-grade={letter}>
       <summary className="student-class-summary" aria-labelledby={`${headingId} ${gradeId}`}>
         <h3 className="grade-heading">
-          <span id={headingId}>{course.name}</span>
+          <span id={headingId}>{course.name}
+            {hasMark && <span className="exam-flag exam-course-flag">Penanda nilai</span>}
+          </span>
           <strong className="student-final" id={gradeId}>
             <small>{score === null ? "Status akhir" : "Nilai akhir"}</small>
             <span className="student-grade-letter">{letter}</span>
@@ -228,9 +233,11 @@ function StudentClass({ db, enrollment }: { db: NonNullable<typeof firebase>["db
               {category.items.map((item) => {
                 const attendance = item.calculation === "attendance";
                 const value = attendance ? student.absences?.[item.id] : student.scores?.[item.id];
-                return <div className="student-score-line" key={item.id}>
-                  <dt>{item.name}</dt>
+                const mark = attendance ? undefined : readAssessmentMark(student.examNotes?.[item.id]);
+                return <div className={`student-score-line${mark ? " exam-score-note" : ""}`} key={item.id} data-assessment={mark?.status}>
+                  <dt>{item.name}{mark?.note && <span className="exam-detail-text">{mark.note}</span>}</dt>
                   <dd>
+                    {mark && <strong className="exam-flag">{assessmentLabel(mark)}</strong>}
                     {value == null && <strong className="student-score-pending">Belum diisi</strong>}
                     {attendance
                       ? <span>{value == null ? "Dihitung 0 absen" : `${value} absen`} · {attendanceLabel(value)}</span>
